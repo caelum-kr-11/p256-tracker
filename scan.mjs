@@ -19,7 +19,9 @@ const probe = (host) => new Promise((res) => {
 });
 const out = []; let i = 0;
 async function worker() { while (i < hosts.length) { const n = i++; const h = hosts[n]; let r = await probe(h); if (r.v === 'error') { const w = await probe('www.' + h); if (w.v !== 'error') r = { ...w, host: h }; } out.push({ rank: n + 1, ...r }); } }
-await Promise.all(Array.from({ length: 64 }, worker));
+await Promise.all(Array.from({ length: 32 }, worker));
+// Second, slower pass over failures: transient DNS/socket errors on CI runners are common.
+for (const r of out.filter((r) => r.v === 'error')) { let w = await probe(r.host); if (w.v === 'error') w = await probe('www.' + r.host); if (w.v !== 'error') Object.assign(r, w, { host: r.host }); }
 out.sort((a, b) => a.rank - b.rank);
 
 const day = new Date().toISOString().slice(0, 10);
@@ -33,5 +35,8 @@ mkdirSync('data', { recursive: true });
 const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
 writeFileSync(`data/${day}.csv`, 'rank,domain,verdict,issuing_ca,ca_org,leaf_expires\n' + ok.map((r) => [r.rank, r.host, r.v, q(r.ca), q(r.org), r.exp].join(',')).join('\n') + '\n');
 if (!existsSync('history.csv')) writeFileSync('history.csv', 'date,reachable,p256,pct,top100_reachable,top100_p256,top1k_reachable,top1k_p256,gts,valid_past_deadline,ca_list\n');
+const prev = readFileSync('history.csv', 'utf8').trim().split('\n').filter((l) => !l.startsWith(day + ','));
+if (prev.length > 1 && ok.length < 0.8 * +prev.at(-1).split(',')[1]) { console.error(`only ${ok.length} reachable, previous ${prev.at(-1).split(',')[1]}: not recording`); process.exit(1); }
+writeFileSync('history.csv', prev.join('\n') + '\n');
 appendFileSync('history.csv', [day, ok.length, p.length, (100 * p.length / ok.length).toFixed(1), r100, p100, r1k, p1k, gts, late, generated].join(',') + '\n');
 console.log(`${day}: ${p.length}/${ok.length} (${(100 * p.length / ok.length).toFixed(1)}%), GTS ${gts}, valid past deadline ${late}`);
