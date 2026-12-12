@@ -1,0 +1,18 @@
+name: weekly-scan
+on:
+  schedule: [{ cron: '0 5 * * 1' }]   # Mondays 05:00 UTC
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: curl -sL https://tranco-list.eu/top-1m.csv.zip -o top.zip && unzip -p top.zip | head -10000 | cut -d, -f2 | tr -d '\r' > /tmp/top10k.txt
+      - run: node scan.mjs /tmp/top10k.txt
+      - run: |
+          git config user.name "p256-tracker"; git config user.email "actions@users.noreply.github.com"
+          git add data history.csv && git commit -m "scan $(date -u +%F)" && git push
