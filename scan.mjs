@@ -11,7 +11,7 @@ const spki = (c) => createHash('sha256').update(new X509Certificate(c.raw).publi
 // Query public resolvers directly (c-ares): the CI runner's system resolver drops lookups under load.
 const resolver = new dns.Resolver({ timeout: 3000, tries: 2 });
 resolver.setServers(['1.1.1.1', '8.8.8.8']);
-const lookup = (h, o, cb) => resolver.resolve4(h, (e, a) => e ? cb(e) : o.all ? cb(null, a.map((address) => ({ address, family: 4 }))) : cb(null, a[0], 4));
+const lookup = (h, o, cb) => resolver.resolve4(h, (e, a) => e || !a?.length ? cb(e ?? Object.assign(new Error('ENOTFOUND ' + h), { code: 'ENOTFOUND' })) : o.all ? cb(null, a.map((address) => ({ address, family: 4 }))) : cb(null, a[0], 4));
 const probe = (host) => new Promise((res) => {
   const s = tls.connect({ host, port: 443, servername: host, lookup, rejectUnauthorized: false, timeout: 8000, ALPNProtocols: ['h2', 'http/1.1'] }, () => {
     const leaf = s.getPeerCertificate(true); const ca = leaf.issuerCertificate; s.destroy();
