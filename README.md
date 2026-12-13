@@ -3,7 +3,7 @@
 From 15 March 2027, Chrome and Edge stop trusting certificate chains that include an **ECDSA P-256 CA key**. Every Monday this repo scans the Tranco top 10,000 sites with a GitHub Actions workflow and commits the result, so you can watch the share of affected sites go down (or not) as CAs move their issuance.
 
 - `history.csv`: one row per scan. Reachable sites, sites with a P-256 CA chain, the same for the top 100 and top 1,000, Google Trust Services share, and certificates still valid past the deadline.
-- Note: the 2026-12-11 row is a manual scan from a different network. Rows from 2026-12-13 on come from GitHub Actions runners, which also try `www.` hosts in a retry pass, so they reach more sites. Compare later rows with each other, not with the first.
+- Note: the 2026-12-11 row is a manual scan from a different network. Rows from 2026-12-13 on come from GitHub Actions runners (public DNS resolvers, a retry pass for failures) and reach more sites. Compare later rows with each other, not with the first.
 - `data/<date>.csv`: per-site results (rank, domain, verdict, issuing CA, leaf expiry).
 
 First scan, 11 December 2026: **1,539 of 6,467 reachable sites (23.8%)**, 96.6% of them from Google Trust Services WE1/WE2. Write-up: https://caelum-kr-11.github.io/p256/top10k.html
