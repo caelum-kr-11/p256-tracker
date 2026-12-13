@@ -1,5 +1,6 @@
 // Weekly P-256 CA scan of the Tranco top 10,000. Writes data/<date>.csv and appends a row to history.csv.
 import tls from 'node:tls';
+import dns from 'node:dns';
 import { X509Certificate, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync } from 'node:fs';
 
@@ -7,8 +8,12 @@ const [,, listFile] = process.argv;
 const { keys, generated } = await (await fetch('https://caelum-kr-11.github.io/p256/p256-cas.json')).json();
 const hosts = readFileSync(listFile, 'utf8').split('\n').filter(Boolean).slice(0, 10000);
 const spki = (c) => createHash('sha256').update(new X509Certificate(c.raw).publicKey.export({ type: 'spki', format: 'der' })).digest('hex');
+// Query public resolvers directly (c-ares): the CI runner's system resolver drops lookups under load.
+const resolver = new dns.Resolver({ timeout: 3000, tries: 2 });
+resolver.setServers(['1.1.1.1', '8.8.8.8']);
+const lookup = (h, o, cb) => resolver.resolve4(h, (e, a) => e ? cb(e) : o.all ? cb(null, a.map((address) => ({ address, family: 4 }))) : cb(null, a[0], 4));
 const probe = (host) => new Promise((res) => {
-  const s = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: 8000, ALPNProtocols: ['h2', 'http/1.1'] }, () => {
+  const s = tls.connect({ host, port: 443, servername: host, lookup, rejectUnauthorized: false, timeout: 8000, ALPNProtocols: ['h2', 'http/1.1'] }, () => {
     const leaf = s.getPeerCertificate(true); const ca = leaf.issuerCertificate; s.destroy();
     if (!ca?.raw || ca.fingerprint256 === leaf.fingerprint256) return res({ host, v: 'nochain' });
     const e = keys[spki(ca).slice(0, 32)];
@@ -20,8 +25,11 @@ const probe = (host) => new Promise((res) => {
 const out = []; let i = 0;
 async function worker() { while (i < hosts.length) { const n = i++; const h = hosts[n]; let r = await probe(h); if (r.v === 'error') { const w = await probe('www.' + h); if (w.v !== 'error') r = { ...w, host: h }; } out.push({ rank: n + 1, ...r }); } }
 await Promise.all(Array.from({ length: 32 }, worker));
-// Second, slower pass over failures: transient DNS/socket errors on CI runners are common.
-for (const r of out.filter((r) => r.v === 'error')) { let w = await probe(r.host); if (w.v === 'error') w = await probe('www.' + r.host); if (w.v !== 'error') Object.assign(r, w, { host: r.host }); }
+const failed = out.filter((r) => r.v === 'error');
+console.log(`first pass: ${failed.length} errors`);
+// Retry failures once: transient errors on CI runners are common.
+let j = 0;
+await Promise.all(Array.from({ length: 32 }, async () => { while (j < failed.length) { const r = failed[j++]; const w = await probe(r.host); if (w.v !== 'error') Object.assign(r, w, { host: r.host }); } }));
 out.sort((a, b) => a.rank - b.rank);
 
 const day = new Date().toISOString().slice(0, 10);
