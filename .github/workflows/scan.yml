@@ -1,6 +1,6 @@
 name: weekly-scan
 on:
-  schedule: [{ cron: '0 5 * * 1' }]   # Mondays 05:00 UTC
+  schedule: [{ cron: '23 4 * * 1' }]   # Mondays 04:23 UTC (off the hour: top-of-hour crons get delayed or dropped)
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
